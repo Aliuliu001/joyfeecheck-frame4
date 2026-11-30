@@ -11,7 +11,9 @@ test('payment detail keeps the full bank description and escapes untrusted field
   assert.match(app, /const stk = escapeHtml\(tx\.account \|\| '—'\)/);
   assert.match(app, /const chuTK = escapeHtml\(tx\.tenChuTK \|\| '—'\)/);
   assert.match(app, /allocationReason/);
+  assert.match(app, /modalFooterActions = paymentData\.txList/);
   assert.match(app, /js-reassign-vtb/);
+  assert.doesNotMatch(app, /payment-description[^`]*\$\{reassignButton\}/);
   assert.match(app, /vtbTransactionId\(tx\) === detail\.transactionId/);
 });
 

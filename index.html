@@ -1643,6 +1643,7 @@
       </div>
       <div class="modal-body" x-html="modalBody"></div>
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-color);">
+        <div x-show="modalFooterActions" x-html="modalFooterActions" style="display: contents;"></div>
         <button @click="showModal = false" class="btn btn-secondary">Đóng</button>
         <button x-show="modalConfirm" @click="modalConfirm(); showModal = false" class="btn btn-primary">Xác nhận</button>
       </div>

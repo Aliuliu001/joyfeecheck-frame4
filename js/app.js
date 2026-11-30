@@ -84,6 +84,7 @@ function appComponent() {
     showModal: false,
     modalTitle: '',
     modalBody: '',
+    modalFooterActions: '',
     modalConfirm: null,
     showLoading: false,
     
@@ -917,7 +918,6 @@ function appComponent() {
         const chuTK = escapeHtml(tx.tenChuTK || '—');
         const desc = escapeHtml(tx.description || '—');
         const allocationReason = tx.matchNote === 'phan_bo_thu_cong' ? 'Gán thủ công cho giao dịch này' : (tx.matchNote === 'vtb_shared_explicit_recipient' ? 'Người nhận được nêu rõ trong nội dung CK' : '');
-        const reassignButton = tx.type === 'vtb' ? `<button type="button" class="btn btn-xs btn-outline js-reassign-vtb" data-tx-index="${idx}" style="margin-top: 6px;">✏️ Sửa người nhận</button>` : '';
         html += `<tr style="border-bottom: 1px solid var(--border-color);">`;
         html += `<td style="padding: 8px; text-align: center; color: var(--text-secondary);">${tx._rowNo || idx + 1}</td>`;
         html += `<td style="padding: 8px; white-space: nowrap;">${this.$formatDate(tx.date)}</td>`;
@@ -926,16 +926,21 @@ function appComponent() {
         html += `<td style="padding: 8px; text-align: right; font-weight: 600; white-space: nowrap;">${this.$formatCurrency(tx.amount)}${origText}</td>`;
         html += `<td style="padding: 8px; font-family: monospace; font-size: 13px;">${stk}</td>`;
         html += `<td style="padding: 8px; font-size: 13px;">${chuTK}</td>`;
-        html += `<td class="payment-description">${desc}${allocationReason ? `<div class="allocation-reason">${allocationReason}</div>` : ''}${reassignButton}</td>`;
+        html += `<td class="payment-description">${desc}${allocationReason ? `<div class="allocation-reason">${allocationReason}</div>` : ''}</td>`;
         html += `</tr>`;
       });
       html += `</tbody></table></div>`;
       
       this.modalTitle = '💳 Chi tiết thanh toán';
       this.modalBody = html;
+      this.modalFooterActions = paymentData.txList
+        .map((tx, idx) => tx.type === 'vtb'
+          ? `<button type="button" class="btn btn-outline js-reassign-vtb" data-tx-index="${idx}">✏️ Sửa người nhận #${tx._rowNo || idx + 1}</button>`
+          : '')
+        .join('');
       this.modalConfirm = null;
       this.showModal = true;
-      // Nội dung chi tiết dùng x-html, nên gắn thao tác sửa sau khi Alpine đã render modal.
+      // Nút sửa ở chân hộp thoại, nên gắn thao tác sau khi Alpine đã render modal.
       setTimeout(() => {
         document.querySelectorAll('.js-reassign-vtb').forEach(button => {
           button.addEventListener('click', () => {
