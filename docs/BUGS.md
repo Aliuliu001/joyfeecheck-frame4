@@ -97,6 +97,7 @@
 | B35 | Gói cũ có thể làm gói gia hạn mới bị báo hết hạn do thứ tự lưu | Xét toàn bộ gói của bé; gói đang bao tháng đối soát ưu tiên hơn lịch sử cũ. Mốc kết thúc luôn tính từ tháng bắt đầu + số tháng, bao gồm cả tháng cuối. Gói chồng nhau được cờ xung đột, không miễn đôi. | 5 case Node PASS, gồm qua năm và dữ liệu không hợp lệ |
 | B36 | Chỉ nhắc gói vừa hết, không có danh sách dọn gói cũ an toàn | Danh sách gói hết hạn có tên/bé/lớp/kỳ hạn/trạng thái gia hạn. Chọn từng gói hoặc chọn tất cả rồi xác nhận **Ẩn**; chỉ ẩn danh sách hiện dùng, không xóa lịch sử hay ảnh hưởng tháng cũ. | 6 case Node PASS |
 | B37 | Tổng hợp, Kế toán và Excel có nguy cơ không cùng số phân bổ VTB | Bài kiểm tra luồng thật Matcher → Tổng hợp → Kế toán → Excel xác nhận VTB được chỉ định, tiền mặt, tổng thu và file Excel trùng nhau; chạy lại không nhân giao dịch, tháng/phiên cũ không đổi. | 1 case xuyên luồng Node PASS |
+| B38 | Menu ⚙️ đầu cột Ghi chú nổi đè lên nội dung/hàng bên dưới nên không đọc được các mục thao tác | Menu mở ngay trong hàng hiện tại, làm hàng tự giãn thay vì phủ lên bảng; giới hạn bề rộng trên màn hình hẹp. | Node PASS + kiểm tra DOM trong trình duyệt: menu `position: static`, hàng cao 164.5px |
 
 > Bộ kiểm tra mới: **23/23 PASS**. Bộ kiểm tra toàn dự án còn 3 lỗi `ENOENT` do 3 file Excel nguồn bên ngoài đã không còn ở thư mục cache, không do các thay đổi trên.
 

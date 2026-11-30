@@ -23,6 +23,12 @@ test('payment detail styles wrap full multiline content in a vertically scrollin
   assert.match(css, /\.payment-description\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
 
+test('report row action menu stays in document flow and cannot cover later rows', () => {
+  assert.match(css, /\.row-menu\s*\{[^}]*position:\s*static/);
+  assert.doesNotMatch(css, /\.row-menu\s*\{[^}]*position:\s*absolute/);
+  assert.match(css, /\.report-note \.row-menu\s*\{[^}]*max-width:\s*calc\(100vw - 48px\)/);
+});
+
 test('payment detail renderer preserves a long Vietnamese tail and does not create markup', () => {
   const description = 'chuyen khoan hoc phi Nguyen Van A thang 11 thang 12\nquo te <img src=x onerror=alert(1)> & "quote"';
   const escapeHtml = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
