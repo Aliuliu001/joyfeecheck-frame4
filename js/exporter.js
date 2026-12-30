@@ -77,8 +77,11 @@ window.Exporter = {
       : (monthYear || '');
     
     const tptCell = (row) => row.hocPhiPending
-      ? (((row.tongPhaiThu || 0) > 0 ? Utils.formatCurrency(row.tongPhaiThu) + ' + ' : '') + 'Chốt sau')
+      ? (((row.tongPhaiThu || row.tongHocPhi || 0) > 0 ? Utils.formatCurrency(row.tongPhaiThu || row.tongHocPhi) + ' + ' : '') + 'Chờ chốt')
       : (row.tongPhaiThu || row.tongHocPhi);
+    const missingCell = (row) => row.hocPhiPending
+      ? (((row.conThieu || 0) > 0 ? Utils.formatCurrency(row.conThieu) + ' + ' : '') + 'Chờ chốt')
+      : (row.conThieu || 0);
     const dataRows = reportRows.map((row, index) => ({
       'STT': index + 1,
       'MSHS': row.mshs,
@@ -91,8 +94,8 @@ window.Exporter = {
       'Tiền mặt': row.tienMat,
       'CK TPBank': row.chuyenKhoanTPB,
       'Tổng đã đóng': row.tongDaDong,
-      'Còn thiếu': row.hocPhiPending ? 'Chốt sau' : (row.conThieu || 0),
-      'Trạng thái': row.trangThai,
+      'Còn thiếu': missingCell(row),
+      'Trạng thái': row.hocPhiPending ? `${row.trangThai} (Chờ chốt)` : row.trangThai,
       'Ghi chú': row.ghiChu || ''
     }));
 
@@ -582,8 +585,8 @@ window.Exporter = {
       'Họ tên': row.fullName,
       'SĐT': row.phone,
       'Nợ cũ': row.noCu || 0,
-      'Tổng phải thu': row.hocPhiPending ? (((row.tongPhaiThu || 0) > 0 ? Utils.formatCurrency(row.tongPhaiThu) + ' + ' : '') + 'Chốt sau') : (row.tongPhaiThu || row.soTienThieu || 0),
-      'Số tiền thiếu': row.hocPhiPending ? 'Chốt sau' : row.soTienThieu,
+      'Tổng phải thu': row.hocPhiPending ? (((row.tongPhaiThu || 0) > 0 ? Utils.formatCurrency(row.tongPhaiThu) + ' + ' : '') + 'Chờ chốt') : (row.tongPhaiThu || row.soTienThieu || 0),
+      'Số tiền thiếu': row.hocPhiPending ? (((row.soTienThieu || 0) > 0 ? Utils.formatCurrency(row.soTienThieu) + ' + ' : '') + 'Chờ chốt') : row.soTienThieu,
       'Lớp': row.className,
       'Lời nhắc': row.loiNhac || ''
     }));
@@ -701,16 +704,19 @@ window.Exporter = {
     ];
     (reportRows || []).forEach((row, idx) => {
       const tpt = row.hocPhiPending
-        ? (((row.tongPhaiThu || 0) > 0 ? Utils.formatCurrency(row.tongPhaiThu) + ' + ' : '') + 'Chốt sau')
+        ? (((row.tongPhaiThu || row.tongHocPhi || 0) > 0 ? Utils.formatCurrency(row.tongPhaiThu || row.tongHocPhi) + ' + ' : '') + 'Chờ chốt')
         : (row.tongPhaiThu || row.tongHocPhi);
+      const missing = row.hocPhiPending
+        ? (((row.conThieu || 0) > 0 ? Utils.formatCurrency(row.conThieu) + ' + ' : '') + 'Chờ chốt')
+        : (row.conThieu || 0);
       reportAoA.push([
         idx + 1, row.mshs, row.fullName, row.className, row.teacher,
         row.noCu || 0, tpt,
         row.chuyenKhoanVTB, row.tienMat, row.chuyenKhoanTPB, row.tongDaDong,
-        row.hocPhiPending ? 'Chốt sau' : (row.conThieu || 0),
- row.trangThai, row.ghiChu || ''
- ]);
- });
+        missing,
+        row.hocPhiPending ? `${row.trangThai} (Chờ chốt)` : row.trangThai, row.ghiChu || ''
+      ]);
+    });
     if (stats) {
       reportAoA.push([
         '', '', 'TỔNG CỘNG', '', '', stats.tongNoCu || 0, stats.tongPhaiThu || 0, '', '', '', stats.tongThu, stats.conThieu || 0, '', ''

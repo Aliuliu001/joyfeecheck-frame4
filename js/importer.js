@@ -174,11 +174,18 @@ window.Importer = {
         const hocPhiRaw = row[colMap.hocPhi];
         // Đánh dấu ô HP trống → app đoán số mặc định (để tô vàng kiểm tra lại)
         let hocPhiIsDefault = false;
-        // Học kèm "Chốt sau": HP chưa biết — hiện chữ, chỉ nhắc không cộng tổng
+        // Học kèm "Chờ chốt" / "Pending": HP chưa biết — hiện chữ, không đoán 800k
         let hocPhiPending = false;
         if (hocPhiRaw !== undefined && hocPhiRaw !== null && String(hocPhiRaw).trim() !== '') {
             const normHP = Utils.normalizeText(String(hocPhiRaw));
-            if (normHP.includes('chot sau') || normHP.includes('chotsau') || normHP.includes('cho chot')) {
+            const compactHP = normHP.replace(/\s+/g, '');
+            if (
+              normHP.includes('chot sau') || compactHP.includes('chotsau') ||
+              normHP.includes('cho chot') || compactHP.includes('chochot') ||
+              normHP.includes('cho tinh') || compactHP.includes('chotinh') ||
+              normHP.includes('tinh sau') || compactHP.includes('tinhsau') ||
+              normHP.includes('pending')
+            ) {
               hocPhiPending = true;
               hocPhiVal = 0;
             } else {

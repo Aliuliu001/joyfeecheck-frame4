@@ -307,20 +307,33 @@ window.Accounting = {
   generateNhacPH(reportRows) {
     return reportRows
       .filter(r => r.trangThai === APP_CONFIG.STATUS.UNPAID || r.trangThai === APP_CONFIG.STATUS.PARTIAL)
-      .map(r => ({
-        mshs: r.mshs, fullName: r.fullName, phone: r.phone || '',
-        soTienThieu: (r.conThieu != null ? r.conThieu : r.soTienThieu) || 0,
-        noCu: r.noCu || 0, tongPhaiThu: r.tongPhaiThu || r.tongHocPhi || 0,
-        hocPhiPending: !!r.hocPhiPending,
-        className: r.className || '',
-        // Câu nhắc sẵn để gọi/zalo PH: tách rõ nợ cũ + HP tháng này
-        loiNhac: r.hocPhiPending
-          ? `⏳ HP chốt sau — nhắc PH (số tiền chưa chốt, không cộng tổng)`
-          : (r.noCu > 0)
-          ? ((r.noCuConLai === 0)
-            ? `Đã hết nợ cũ ${Utils.formatCurrency(r.noCu)}, HP tháng này còn thiếu ${Utils.formatCurrency((r.conThieu != null ? r.conThieu : r.soTienThieu) || 0)}`
-            : `Nợ cũ còn ${Utils.formatCurrency(r.noCuConLai != null ? r.noCuConLai : r.noCu)} + HP tháng này ${Utils.formatCurrency(r.tongHocPhi)} = còn thiếu ${Utils.formatCurrency((r.conThieu != null ? r.conThieu : r.soTienThieu) || 0)}`)
-          : `HP tháng này còn thiếu ${Utils.formatCurrency((r.conThieu != null ? r.conThieu : r.soTienThieu) || 0)}`
-      }));
+      .map(r => {
+        const missingAmt = (r.conThieu != null ? r.conThieu : r.soTienThieu) || 0;
+        const pendingLabel = (r.pendingClasses && r.pendingClasses.length) ? r.pendingClasses.join(', ') : 'lớp kèm';
+        let loiNhac = '';
+        if (r.hocPhiPending) {
+          if (missingAmt > 0) {
+            loiNhac = `⏳ Còn thiếu ${Utils.formatCurrency(missingAmt)} (lớp cố định) + lớp ${pendingLabel} đang chờ chốt`;
+          } else if ((r.tongHocPhi || 0) > 0) {
+            loiNhac = `⏳ Đã đóng đủ lớp cố định (${Utils.formatCurrency(r.tongHocPhi)}); lớp ${pendingLabel} đang chờ chốt`;
+          } else {
+            loiNhac = `⏳ Lớp ${pendingLabel} đang chờ chốt (số tiền chưa chốt, không cộng tổng)`;
+          }
+        } else if (r.noCu > 0) {
+          loiNhac = (r.noCuConLai === 0)
+            ? `Đã hết nợ cũ ${Utils.formatCurrency(r.noCu)}, HP tháng này còn thiếu ${Utils.formatCurrency(missingAmt)}`
+            : `Nợ cũ còn ${Utils.formatCurrency(r.noCuConLai != null ? r.noCuConLai : r.noCu)} + HP tháng này ${Utils.formatCurrency(r.tongHocPhi)} = còn thiếu ${Utils.formatCurrency(missingAmt)}`;
+        } else {
+          loiNhac = `HP tháng này còn thiếu ${Utils.formatCurrency(missingAmt)}`;
+        }
+        return {
+          mshs: r.mshs, fullName: r.fullName, phone: r.phone || '',
+          soTienThieu: missingAmt,
+          noCu: r.noCu || 0, tongPhaiThu: r.tongPhaiThu || r.tongHocPhi || 0,
+          hocPhiPending: !!r.hocPhiPending,
+          className: r.className || '',
+          loiNhac
+        };
+      });
   }
 };

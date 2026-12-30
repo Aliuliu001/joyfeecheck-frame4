@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Storage - Quản lý lưu trữ local storage
  */
 
@@ -211,11 +211,25 @@ window.Storage = {
   loadPackages: function() {
     return this._get(APP_CONFIG.STORAGE_KEYS.PACKAGES, []);
   },
+  normalizePackageMonth: function(value) {
+    const raw = String(value || '').trim();
+    let m = /^(\d{4})[-./](\d{2})$/.exec(raw);
+    if (m) {
+      const year = Number(m[1]), month = Number(m[2]);
+      return month >= 1 && month <= 12 ? `${year}-${String(month).padStart(2, '0')}` : null;
+    }
+    m = /^(\d{2})[-./](\d{4})$/.exec(raw);
+    if (m) {
+      const month = Number(m[1]), year = Number(m[2]);
+      return month >= 1 && month <= 12 ? `${year}-${String(month).padStart(2, '0')}` : null;
+    }
+    return null;
+  },
   _packageMonthIndex: function(value) {
-    const match = /^(\d{4})-(\d{2})$/.exec(String(value || ''));
-    if (!match) return null;
-    const year = Number(match[1]), month = Number(match[2]);
-    return month >= 1 && month <= 12 ? year * 12 + month : null;
+    const normalized = this.normalizePackageMonth(value);
+    if (!normalized) return null;
+    const [year, month] = normalized.split('-').map(Number);
+    return year * 12 + month;
   },
   _packageMonthString: function(index) {
     const year = Math.floor((index - 1) / 12), month = ((index - 1) % 12) + 1;
@@ -231,7 +245,18 @@ window.Storage = {
     const period = this._packagePeriod(pkg);
     if (!period) return null;
     const list = this.loadPackages();
-    const newPkg = { ...pkg, months: period.months, endMonth: this._packageMonthString(period.end), packageId: 'PKG' + Date.now(), addedDate: new Date().toISOString() };
+    const packageType = pkg && pkg.packageType === 'scholarship' ? 'scholarship' : 'prepaid';
+    const discountPercent = packageType === 'scholarship' ? 100 : (Number(pkg && pkg.discountPercent) || 0);
+    const newPkg = {
+      ...pkg,
+      packageType,
+      discountPercent,
+      startMonth: this._packageMonthString(period.start),
+      months: period.months,
+      endMonth: this._packageMonthString(period.end),
+      packageId: 'PKG' + Date.now(),
+      addedDate: new Date().toISOString()
+    };
     list.push(newPkg);
     this.savePackages(list);
     return newPkg.packageId;
@@ -252,7 +277,18 @@ window.Storage = {
   },
   isPackageActive: function(mshs, monthYear) {
     const info = this.getPackageStatus(mshs, monthYear);
-    return info.active ? { active: true, expiring: !!info.expiring, overlap: !!info.overlap, packageName: info.pkg.packageName || info.pkg.groupName, startMonth: info.pkg.startMonth, endMonth: info.endMonth, discountPercent: info.pkg.discountPercent || 0 } : { active: false };
+    return info.active
+      ? {
+          active: true,
+          expiring: !!info.expiring,
+          overlap: !!info.overlap,
+          packageType: info.pkg.packageType || 'prepaid',
+          packageName: info.pkg.packageName || info.pkg.groupName,
+          startMonth: this.normalizePackageMonth(info.pkg.startMonth) || info.pkg.startMonth,
+          endMonth: info.endMonth,
+          discountPercent: info.pkg.discountPercent || 0
+        }
+      : { active: false };
   },
   getPackageStatus: function(mshs, monthYear) {
     const cur = this._packageMonthIndex(monthYear);

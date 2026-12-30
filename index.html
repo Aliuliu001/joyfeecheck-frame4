@@ -450,6 +450,9 @@
             <option value="Chưa đóng">Chưa đóng</option>
             <option value="Đóng thiếu">Đóng thiếu</option>
             <option value="Đóng dư">Đóng dư</option>
+            <option value="⏳ Chờ chốt">⏳ Chờ chốt</option>
+            <option value="📦 Đã đóng gói">📦 Đã đóng gói</option>
+            <option value="MIỄN PHÍ">🎓 Học bổng / Miễn phí</option>
           </select>
         </div>
         <div class="filter-group">
@@ -557,17 +560,18 @@
                 <td x-text="row.className"></td>
                 <td x-text="row.teacher"></td>
                 <td class="col-amount" x-text="$formatCurrency(row.noCu || 0)"></td>
-                <td class="col-amount" style="font-weight: 700;" :style="row.hocPhiPending ? 'background: #E3F2FD; font-weight: 700;' : (row.hocPhiIsDefault ? 'background: #FFF3CD; font-weight: 700;' : 'font-weight: 700;')" :title="row.hocPhiPending ? 'Có lớp Chốt sau — số này chỉ tính lớp đã có tiền, không đoán tiền lớp kèm' : (row.hocPhiIsDefault ? 'Ô HP trống — app đoán, bạn kiểm tra lại' : '')" x-text="row.hocPhiPending ? ((row.tongHocPhi > 0 ? $formatCurrency(row.tongHocPhi) + ' + ' : '') + 'Chốt sau') : $formatCurrency(row.tongPhaiThu || row.tongHocPhi)"></td>
+                <td class="col-amount" style="font-weight: 700;" :style="row.hocPhiPending ? 'background: #E3F2FD; font-weight: 700;' : (row.hocPhiIsDefault ? 'background: #FFF3CD; font-weight: 700;' : 'font-weight: 700;')" :title="row.hocPhiPending ? 'Có lớp Chờ chốt — số này chỉ tính lớp đã chốt, không đoán tiền lớp kèm' : (row.hocPhiIsDefault ? 'Ô HP trống — app đoán, bạn kiểm tra lại' : '')" x-text="row.hocPhiPending ? (((row.tongPhaiThu || row.tongHocPhi || 0) > 0 ? $formatCurrency(row.tongPhaiThu || row.tongHocPhi) + ' + ' : '') + 'Chờ chốt') : $formatCurrency(row.tongPhaiThu || row.tongHocPhi)"></td>
                 <td class="col-amount" x-text="$formatCurrency(row.chuyenKhoanVTB)"></td>
                 <td class="col-amount" x-text="$formatCurrency(row.tienMat)"></td>
                 <td class="col-amount" x-text="$formatCurrency(row.chuyenKhoanTPB)"></td>
                 <td class="col-amount" style="font-weight: 700; color: var(--primary);" x-text="$formatCurrency(row.tongDaDong)"></td>
-                <td class="col-amount" style="font-weight: 700; color: #C62828;" x-text="$formatCurrency(row.conThieu || 0)"></td>
+                <td class="col-amount" style="font-weight: 700;" :style="row.hocPhiPending && !(row.conThieu > 0) ? 'color: #1565C0; font-weight: 700;' : 'color: #C62828; font-weight: 700;'" x-text="row.hocPhiPending ? ((row.conThieu > 0 ? $formatCurrency(row.conThieu) + ' + ' : '') + 'Chờ chốt') : $formatCurrency(row.conThieu || 0)"></td>
                 <td style="white-space: nowrap;">
                   <span @click="showNguonCKDetail(row)" style="cursor: pointer;" title="Xem chi tiết hoặc sửa đúng từng giao dịch VTB" x-html="getNguonCK(row)"></span>
                 </td>
                 <td>
                   <span class="status-badge" :class="getStatusBadge(row.trangThai)" x-text="row.trangThai"></span>
+                  <span x-show="row.hocPhiPending" class="status-badge" style="background: #E3F2FD; color: #1565C0; border: 1px solid #90CAF9; font-size: 11px; margin-left: 4px; display: inline-block; margin-top: 2px;">⏳ Chờ chốt</span>
                 </td>
                 <td class="wrap report-note" style="font-size: 0.85rem; color: var(--text-secondary);">
                   <div style="display: flex; gap: 6px; align-items: flex-start;">
@@ -1304,15 +1308,15 @@
 
         <div class="settings-section">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <h4 style="margin: 0;">📦 Đóng gói học phí (nhiều tháng) <span class="count-badge" x-text="(packageData || []).length"></span></h4>
-            <button class="btn btn-sm btn-primary" @click="addPackageUI()">➕ Thêm gói</button>
+            <h4 style="margin: 0;">📦 Đóng gói học phí &amp; 🎓 Học bổng nhóm <span class="count-badge" x-text="(packageData || []).length"></span></h4>
+            <button class="btn btn-sm btn-primary" @click="addPackageUI()">➕ Thêm gói / Học bổng</button>
           </div>
-          <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 12px;">Ghi nhận khi phụ huynh đóng trước nhiều tháng. Hệ thống tự ghi nhận bé đã đóng cho các tháng trong gói, không báo "chưa đóng".</p>
+          <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 12px;">Ghi nhận khi phụ huynh đóng trước nhiều tháng hoặc gia đình/học sinh được học bổng miễn 100% (1 tháng hoặc nhiều tháng) mà không cần nhập tay từng bé hay tạo giao dịch ảo.</p>
           <div class="table-container compact-table">
             <table>
               <thead>
                 <tr>
-                  <th>Tên gói</th>
+                  <th>Tên gói / Loại</th>
                   <th>MSHS thành viên</th>
                   <th>Họ tên học sinh</th>
                   <th>Lớp</th>
@@ -1331,12 +1335,15 @@
                 </template>
                 <template x-for="pkg in (packageData || [])" :key="pkg.packageId">
                   <tr>
-                    <td x-text="pkg.packageName || pkg.groupName"></td>
+                    <td>
+                      <span class="status-badge" :style="pkg.packageType === 'scholarship' ? 'background:#E8F5E9;color:#2E7D32;font-size:11px;margin-right:4px;' : 'background:#EDE7F6;color:#5E35B1;font-size:11px;margin-right:4px;'" x-text="pkg.packageType === 'scholarship' ? '🎓 Học bổng' : '📦 Đóng gói'"></span>
+                      <span x-text="pkg.packageName || pkg.groupName"></span>
+                    </td>
                     <td style="white-space: nowrap;" x-text="pkg.members?.join(', ')"></td>
                     <td class="wrap" x-text="pkgMemberNames(pkg.members)"></td>
                     <td class="wrap" x-text="pkgMemberClasses(pkg.members)"></td>
                     <td style="text-align: center;" x-text="pkg.months"></td>
-                    <td style="text-align: center;" x-text="pkg.discountPercent"></td>
+                    <td style="text-align: center;" x-text="pkg.packageType === 'scholarship' ? '100%' : ((pkg.discountPercent || 0) + '%')"></td>
                     <td style="white-space: nowrap;" x-text="pkg.startMonth"></td>
                     <td style="white-space: nowrap;" x-text="pkg.endMonth"></td>
                     <td><button class="btn btn-sm btn-danger" @click="deletePackage(pkg.packageId)" title="Xóa gói">✕</button></td>
@@ -1787,19 +1794,37 @@
     </div>
   </div>
 
-  <!-- Modal Thêm gói học phí (form 1 lần: Tên gói / MSHS / Số tháng / Từ tháng / Giảm %) -->
+  <!-- Modal Thêm gói học phí / Học bổng nhóm -->
   <div x-show="showPackageModal"
        x-transition
        @click.self="showPackageModal = false"
        style="position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 9999; display: flex; align-items: center; justify-content: center;">
-    <div class="card glass-card" @click.stop style="max-width: 520px; width: 92%; padding: 28px;">
+    <div class="card glass-card" @click.stop style="max-width: 540px; width: 92%; padding: 28px; max-height: 90vh; overflow-y: auto;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-        <h3 style="margin: 0;">📦 Thêm Gói học phí</h3>
+        <h3 style="margin: 0;" x-text="packageForm.packageType === 'scholarship' ? '🎓 Thêm Học bổng / Miễn 100%' : '📦 Thêm Gói học phí'"></h3>
         <button @click="showPackageModal = false" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-secondary);">×</button>
       </div>
       <div style="margin-bottom: 12px;">
-        <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Tên gói (gợi nhớ) *</label>
-        <input type="text" x-model="packageForm.packageName" placeholder="VD: Gói 6 tháng Nhà Cô Lan"
+        <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Loại áp dụng *</label>
+        <select x-model="packageForm.packageType" @change="onPackageTypeChange()"
+                style="width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px;">
+          <option value="prepaid">📦 Đóng gói nhiều tháng (đã thu trước)</option>
+          <option value="scholarship">🎓 Học bổng / Miễn 100% (không thu tiền, không cần CK)</option>
+        </select>
+      </div>
+      <div style="margin-bottom: 12px;" x-show="(familyGroups || []).length > 0">
+        <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Chọn nhanh từ Nhóm gia đình (tuỳ chọn)</label>
+        <select x-model="packageForm.selectedFamilyId" @change="selectPackageFamily($event.target.value)"
+                style="width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px;">
+          <option value="">-- Chọn 1 nhóm gia đình để tự điền tất cả MSHS --</option>
+          <template x-for="fg in (familyGroups || [])" :key="fg.groupId">
+            <option :value="fg.groupId" x-text="(fg.name || fg.groupName || fg.groupId) + ' (' + (fg.members || []).length + ' bé: ' + (fg.members || []).join(', ') + ')'"></option>
+          </template>
+        </select>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Tên gói / Học bổng *</label>
+        <input type="text" x-model="packageForm.packageName" :placeholder="packageForm.packageType === 'scholarship' ? 'VD: Học bổng T12 Nhà Cô Lan' : 'VD: Gói 6 tháng Nhà Cô Lan'"
                style="width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px;">
       </div>
       <div style="margin-bottom: 12px; position: relative;">
@@ -1833,20 +1858,28 @@
           <input type="number" x-model="packageForm.months" min="1" max="24"
                  style="width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px;">
         </div>
-        <div style="flex: 1;">
+        <div style="flex: 1;" x-show="packageForm.packageType !== 'scholarship'">
           <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Giảm %</label>
           <input type="number" x-model="packageForm.discountPercent" min="0" max="100"
                  style="width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px;">
         </div>
+        <div style="flex: 1;" x-show="packageForm.packageType === 'scholarship'">
+          <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Mức miễn giảm</label>
+          <input type="text" value="Miễn 100% học phí" disabled
+                 style="width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px; background: #E8F5E9; color: #2E7D32; font-weight: 600;">
+        </div>
       </div>
       <div style="margin-bottom: 16px;">
-        <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Từ tháng (YYYY-MM) *</label>
-        <input type="text" x-model="packageForm.startMonth" placeholder="VD: 2026-08"
+        <label style="font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px;">Từ tháng *</label>
+        <input type="month" x-model="packageForm.startMonth"
                style="width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px;">
       </div>
+      <p x-show="packageForm.packageType === 'scholarship'" style="font-size: 13px; color: #2E7D32; margin-bottom: 16px;">
+        🎓 Học phí tháng áp dụng tự động bằng 0đ cho tất cả thành viên (trạng thái "🎓 Học bổng"), không cộng vào Tổng phải thu và không tạo giao dịch ảo. Hết hạn sẽ tự động thu lại bình thường.
+      </p>
       <div style="display: flex; justify-content: flex-end; gap: 10px;">
         <button @click="showPackageModal = false" class="btn btn-secondary">Hủy</button>
-        <button @click="confirmPackage()" class="btn btn-primary">✅ Thêm gói</button>
+        <button @click="confirmPackage()" class="btn btn-primary" x-text="packageForm.packageType === 'scholarship' ? '🎓 Lưu Học bổng' : '✅ Thêm gói'"></button>
       </div>
     </div>
   </div>

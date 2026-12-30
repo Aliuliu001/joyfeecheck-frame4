@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Matcher - Engine khớp nối giao dịch
  */
 
@@ -34,11 +34,18 @@ window.Matcher = {
 
     // Bản đồ MSHS -> Học phí (để chia tiền khi 1 STK có nhiều HS).
     // Một MSHS có thể có nhiều dòng lớp, vì vậy phải cộng thay vì ghi đè dòng cuối.
+    // Lớp "Chờ chốt" (hocPhiPending) hoặc miễn phí (hocPhi = 0) phải giữ 0đ, KHÔNG fallback 800k.
+    const effectiveRowFee = (s) => {
+      if (!s || s.hocPhiPending) return 0;
+      if (s.hocPhi === 0 || s.hocPhi === '0') return 0;
+      const n = Number(s.hocPhi);
+      return Number.isFinite(n) && n >= 0 ? n : APP_CONFIG.DEFAULT_HOC_PHI;
+    };
     const hpMap = new Map();
     students.forEach(s => {
       const mshs = String(s.mshs || '').toUpperCase();
       if (!mshs) return;
-      hpMap.set(mshs, (hpMap.get(mshs) || 0) + (Number(s.hocPhi) || APP_CONFIG.DEFAULT_HOC_PHI));
+      hpMap.set(mshs, (hpMap.get(mshs) || 0) + effectiveRowFee(s));
     });
 
     const uniqueMembers = members => [...new Set(members.map(m => String(m || '').toUpperCase()).filter(Boolean))];
@@ -61,16 +68,17 @@ window.Matcher = {
     };
     const transactionId = tx => tx.transactionId || `vtb|${tx.maGD || tx.reference || ''}|${tx.date || ''}|${tx.debitAccount || tx.stkDoiUng || tx.account || ''}|${tx.credit || tx.amount || 0}|${tx.description || tx.explanation || ''}`;
 
-    // Hàm chia 1 GD cho nhiều MSHS theo tỉ lệ học phí
+    // Hàm chia 1 GD cho nhiều MSHS theo tỉ lệ học phí đã chốt
     const splitToMembers = (tx, members) => {
-      const reqs = members.map(mshs => ({ mshs, hp: hpMap.get(mshs) || APP_CONFIG.DEFAULT_HOC_PHI }));
-      const totalHP = reqs.reduce((a, r) => a + r.hp, 0) || 1;
+      const reqs = members.map(mshs => ({ mshs, hp: hpMap.has(mshs) ? hpMap.get(mshs) : APP_CONFIG.DEFAULT_HOC_PHI }));
+      const totalHP = reqs.reduce((a, r) => a + r.hp, 0);
+      const activeReqs = totalHP > 0 ? reqs.filter(r => r.hp > 0) : reqs;
       let remain = tx.credit;
-      reqs.forEach((r, idx) => {
+      activeReqs.forEach((r, idx) => {
         // Các phần tử trước lấy phần nguyên theo tỉ lệ; phần tử cuối gom phần dư
-        const alloc = (idx === reqs.length - 1)
+        const alloc = (idx === activeReqs.length - 1)
           ? remain
-          : Math.floor(tx.credit * r.hp / totalHP);
+          : Math.floor(tx.credit * (totalHP > 0 ? r.hp / totalHP : 1 / activeReqs.length));
         remain -= alloc;
         if (alloc <= 0) return;
         matched.push({
@@ -182,9 +190,19 @@ window.Matcher = {
     const unmatched = [];
 
     // Bản đồ MSHS -> Học phí (để chia tiền khi 1 keyword có nhiều HS)
+    const effectiveRowFee = (s) => {
+      if (!s || s.hocPhiPending) return 0;
+      if (s.hocPhi === 0 || s.hocPhi === '0') return 0;
+      const n = Number(s.hocPhi);
+      return Number.isFinite(n) && n >= 0 ? n : APP_CONFIG.DEFAULT_HOC_PHI;
+    };
     const hpMap = new Map();
     if (students) {
-      students.forEach(s => hpMap.set(s.mshs, Number(s.hocPhi) || APP_CONFIG.DEFAULT_HOC_PHI));
+      students.forEach(s => {
+        const mshs = String(s.mshs || '').toUpperCase();
+        if (!mshs) return;
+        hpMap.set(mshs, (hpMap.get(mshs) || 0) + effectiveRowFee(s));
+      });
     }
 
     // Nhóm các keyword trùng nhau (cùng chuỗi) thành 1 keyword -> [mshs...]
@@ -414,7 +432,20 @@ window.Matcher = {
   distributeByFamily: function(aggregated, students, familyGroups) {
     if (!familyGroups || familyGroups.length === 0) return aggregated;
 
-    const studentMap = new Map(students.map(s => [s.mshs, s]));
+    const effectiveRowFee = (s) => {
+      if (!s || s.hocPhiPending) return 0;
+      if (s.hocPhi === 0 || s.hocPhi === '0') return 0;
+      const n = Number(s.hocPhi);
+      return Number.isFinite(n) && n >= 0 ? n : APP_CONFIG.DEFAULT_HOC_PHI;
+    };
+    const feeByMshs = new Map();
+    const knownStudents = new Set();
+    (students || []).forEach(s => {
+      const mshs = String(s.mshs || '').toUpperCase();
+      if (!mshs) return;
+      knownStudents.add(mshs);
+      feeByMshs.set(mshs, (feeByMshs.get(mshs) || 0) + effectiveRowFee(s));
+    });
 
     familyGroups.forEach(group => {
       // 1. Gather all CK money (VTB + TPB) for the whole group.
@@ -445,10 +476,10 @@ window.Matcher = {
 
       if (totalCKPool === 0) return; // Nothing to distribute for this group
 
-      // 2. Calculate requested tuition for each member
+      // 2. Calculate requested tuition for each member (only confirmed classes)
       const memberReqs = group.members.map(mshs => {
-        const s = studentMap.get(mshs);
-        const reqFee = s ? (s.hocPhi || APP_CONFIG.DEFAULT_HOC_PHI) : APP_CONFIG.DEFAULT_HOC_PHI;
+        const key = String(mshs || '').toUpperCase();
+        const reqFee = knownStudents.has(key) ? (feeByMshs.get(key) || 0) : APP_CONFIG.DEFAULT_HOC_PHI;
         
         // Deduct cash already paid explicitly for this member
         let remainingNeed = reqFee;

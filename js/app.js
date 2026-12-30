@@ -150,7 +150,7 @@ function appComponent() {
     familyEditingId: null,
     // Form modal Gói / Điều chỉnh / Giới thiệu (bỏ prompt hỏi dồn nhiều lần)
     showPackageModal: false,
-    packageForm: { packageName: '', membersRaw: '', months: '6', startMonth: '', discountPercent: '6' },
+    packageForm: { packageName: '', packageType: 'prepaid', selectedFamilyId: '', membersRaw: '', months: '6', startMonth: '', discountPercent: '6' },
     showAdjustmentModal: false,
     adjustmentForm: { mshs: '', type: 'Ưu đãi khác', amount: '-400000', monthYear: '', note: '' },
     showReferralModal: false,
@@ -677,6 +677,8 @@ function appComponent() {
         partialCount: s.dongThieu || 0,
         overpaidCount: s.dongDu || 0,
         packageCount: s.dongGoi || 0,
+        pendingCount: s.choChot || 0,
+        freeCount: s.mienPhi || 0,
         totalMoney: s.tongThu || 0,
         totalFee: s.tongHocPhi || 0,
         totalDebt: s.tongNoCu || 0,
@@ -962,6 +964,7 @@ function appComponent() {
       if (status === 'Đóng thiếu') return 'status-partial';
       if (status === 'Đóng dư') return 'status-overpaid';
       if (status === '📦 Đã đóng gói') return 'status-package';
+      if (status === '🎓 Học bổng' || status === 'MIỄN PHÍ') return 'status-paid';
       return 'badge-default';
     },
 
@@ -1319,42 +1322,89 @@ function appComponent() {
       this.showToast('🗑️ Đã xóa nhóm gia đình', 'success');
     },
 
-    // Gói đóng trước nhiều tháng: mở form modal 1 lần (bỏ prompt hỏi dồn 5 lần)
+    // Gói đóng trước nhiều tháng / Học bổng nhóm: mở form modal 1 lần
     addPackageUI() {
       const state = this.$store.appState;
-      this.packageForm = { packageName: '', membersRaw: '', months: '6', startMonth: state.monthYear || new Date().toISOString().slice(0, 7), discountPercent: '6' };
+      this.packageForm = {
+        packageName: '',
+        packageType: 'prepaid',
+        selectedFamilyId: '',
+        membersRaw: '',
+        months: '6',
+        startMonth: state.monthYear || new Date().toISOString().slice(0, 7),
+        discountPercent: '6'
+      };
       this.showPackageModal = true;
     },
 
-    confirmPackage() {
-      const packageName = (this.packageForm.packageName || '').trim();
-      const membersRaw = (this.packageForm.membersRaw || '').trim();
-      if (!packageName) { this.showToast('⚠️ Nhập Tên gói (VD: Gói 6 tháng Nhà Cô Lan)', 'error'); return; }
-      if (!membersRaw) { this.showToast('⚠️ Nhập DS MSHS (bắt buộc)', 'error'); return; }
-      const members = membersRaw.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-      if (!members.length) { this.showToast('⚠️ Chưa nhập MSHS', 'error'); return; }
-      const students = (this.$store && this.$store.appState && this.$store.appState.students) || [];
-      const unknown = members.filter(m => !students.find(s => s.mshs === m));
-      if (unknown.length) { this.showToast('⚠️ MSHS không có trong DS học sinh: ' + unknown.join(', ') + ' — kiểm tra lại, dữ liệu đã nhập vẫn giữ nguyên', 'error'); return; }
-      const months = Number(this.packageForm.months);
-      const startMonth = (this.packageForm.startMonth || '').trim();
-      if (!Number.isInteger(months) || months <= 0) { this.showToast('⚠️ Số tháng phải là số nguyên dương', 'error'); return; }
-      if (!window.Storage._packageMonthIndex || !window.Storage._packageMonthIndex(startMonth)) { this.showToast('⚠️ Tháng bắt đầu phải dạng YYYY-MM hợp lệ (VD: 2026-08)', 'error'); return; }
-      const discountPercent = parseFloat(this.packageForm.discountPercent || '0') || 0;
-      const packageId = window.Storage.addPackage({ packageName, members, months, startMonth, discountPercent });
-      if (!packageId) { this.showToast('⚠️ Không thể lưu gói: kiểm tra tháng và số tháng', 'error'); return; }
-      window.Storage.addHistory && window.Storage.addHistory({ action: 'Thêm gói học phí', detail: `${packageName}: ${members.join(', ')} (${months} tháng, giảm ${discountPercent}%)` });
-      this.showPackageModal = false;
-      this.loadSettingsUI();
-      this.runMatching();
-      this.showToast(`✅ Đã thêm gói "${packageName}" (${months} tháng, giảm ${discountPercent}%)`, 'success');
+    onPackageTypeChange() {
+      if (this.packageForm.packageType === 'scholarship') {
+        this.packageForm.months = '1';
+        this.packageForm.discountPercent = '100';
+      } else if (this.packageForm.discountPercent === '100') {
+        this.packageForm.discountPercent = '6';
+      }
     },
 
-    deletePackage(packageId) {
-      if (!confirm('Xóa gói này? HS trong gói sẽ đối soát như bình thường.')) return;
+    selectPackageFamily(groupId) {
+      this.packageForm.selectedFamilyId = groupId || '';
+      if (!groupId) return;
+      const g = (this.familyGroups || []).find(f => String(f.groupId) === String(groupId));
+      if (!g) return;
+      this.packageForm.membersRaw = (g.members || []).join(', ');
+      if (!(this.packageForm.packageName || '').trim()) {
+        const prefix = this.packageForm.packageType === 'scholarship' ? 'Học bổng' : 'Gói học phí';
+        this.packageForm.packageName = `${prefix} — ${g.name || g.groupName || g.groupId}`;
+      }
+    },
+
+    async confirmPackage() {
+      const packageName = (this.packageForm.packageName || '').trim();
+      const packageType = this.packageForm.packageType === 'scholarship' ? 'scholarship' : 'prepaid';
+      const membersRaw = (this.packageForm.membersRaw || '').trim();
+      if (!packageName) { this.showToast('⚠️ Nhập Tên gói / Học bổng (VD: Học bổng T12 Nhà Cô Lan)', 'error'); return; }
+      if (!membersRaw) { this.showToast('⚠️ Nhập DS MSHS hoặc chọn Nhóm gia đình (bắt buộc)', 'error'); return; }
+      const members = [...new Set(membersRaw.split(/[,;\n\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean))];
+      if (!members.length) { this.showToast('⚠️ Chưa nhập MSHS', 'error'); return; }
+      const students = (this.$store && this.$store.appState && this.$store.appState.students) || [];
+      if (students.length) {
+        const unknown = members.filter(m => !students.find(s => String(s.mshs || '').toUpperCase() === m));
+        if (unknown.length) { this.showToast('⚠️ MSHS không có trong DS học sinh: ' + unknown.join(', ') + ' — kiểm tra lại, dữ liệu đã nhập vẫn giữ nguyên', 'error'); return; }
+      }
+      const months = Number(this.packageForm.months);
+      const rawStartMonth = (this.packageForm.startMonth || '').trim();
+      const startMonth = window.Storage.normalizePackageMonth ? window.Storage.normalizePackageMonth(rawStartMonth) : rawStartMonth;
+      if (!Number.isInteger(months) || months <= 0) { this.showToast('⚠️ Số tháng phải là số nguyên dương', 'error'); return; }
+      if (!startMonth || !window.Storage._packageMonthIndex || !window.Storage._packageMonthIndex(startMonth)) {
+        this.showToast('⚠️ Tháng bắt đầu phải hợp lệ (VD: 2026-12 hoặc 12.2026)', 'error');
+        return;
+      }
+      const discountPercent = packageType === 'scholarship' ? 100 : (parseFloat(this.packageForm.discountPercent || '0') || 0);
+      const packageId = window.Storage.addPackage({ packageName, packageType, members, months, startMonth, discountPercent });
+      if (!packageId) { this.showToast('⚠️ Không thể lưu gói: kiểm tra tháng và số tháng', 'error'); return; }
+      const actionLabel = packageType === 'scholarship' ? 'Thêm học bổng nhóm' : 'Thêm gói học phí';
+      window.Storage.addHistory && window.Storage.addHistory({
+        action: actionLabel,
+        detail: `${packageName}: ${members.join(', ')} (${months} tháng từ ${startMonth}${packageType === 'scholarship' ? ', miễn 100%' : `, giảm ${discountPercent}%`})`
+      });
+      this.showPackageModal = false;
+      this.loadSettingsUI();
+      await this.runMatching();
+      this.saveCurrentMonthSession && this.saveCurrentMonthSession();
+      this.showToast(
+        packageType === 'scholarship'
+          ? `🎓 Đã áp dụng học bổng "${packageName}" cho ${members.length} HS (${months} tháng từ ${startMonth})`
+          : `✅ Đã thêm gói "${packageName}" cho ${members.length} HS (${months} tháng từ ${startMonth}, giảm ${discountPercent}%)`,
+        'success'
+      );
+    },
+
+    async deletePackage(packageId) {
+      if (!confirm('Xóa gói / học bổng này? HS trong danh sách sẽ đối soát như bình thường.')) return;
       window.Storage.removePackage(packageId);
       this.loadSettingsUI();
-      this.runMatching();
+      await this.runMatching();
+      this.saveCurrentMonthSession && this.saveCurrentMonthSession();
       this.showToast('🗑️ Đã xóa gói', 'success');
     },
 
@@ -1362,13 +1412,14 @@ function appComponent() {
       this.archivePackageIds = checked ? (this.expiredPackageData || []).map(item => item.pkg.packageId) : [];
     },
 
-    archiveSelectedPackages() {
+    async archiveSelectedPackages() {
       const ids = this.archivePackageIds || [];
       if (!ids.length) { this.showToast('Chọn ít nhất một gói hết hạn để ẩn', 'warning'); return; }
       if (!confirm(`Ẩn ${ids.length} gói hết hạn khỏi danh sách đang dùng? Lịch sử đối soát các tháng cũ vẫn được giữ lại.`)) return;
       const count = window.Storage.archivePackages(ids);
       this.loadSettingsUI();
-      this.runMatching();
+      await this.runMatching();
+      this.saveCurrentMonthSession && this.saveCurrentMonthSession();
       this.showToast(`✅ Đã ẩn ${count} gói hết hạn; lịch sử vẫn được giữ`, 'success');
     },
 
@@ -1393,22 +1444,26 @@ function appComponent() {
       };
     },
 
-    confirmAdjustment() {
+    async confirmAdjustment() {
       const state = this.$store.appState;
-      const mshs = (this.adjModal.mshs || '').trim().toUpperCase();
+      const src = this.showAdjustmentModal ? this.adjustmentForm : this.adjModal;
+      const mshs = (src.mshs || '').trim().toUpperCase();
       if (!mshs) { this.showToast('Nhập MSHS', 'error'); return; }
-      const student = (state.students || []).find(s => s.mshs === mshs);
+      const student = (state.students || []).find(s => String(s.mshs || '').toUpperCase() === mshs);
       if (!student) { this.showToast('Không tìm thấy MSHS ' + mshs, 'error'); return; }
-      const type = (this.adjModal.type || 'Ghi chú thường').trim();
-      const amount = parseInt(this.adjModal.amount || '0', 10) || 0;
+      const type = (src.type || 'Ghi chú thường').trim();
+      const amount = parseInt(src.amount || '0', 10) || 0;
       
-      const adjMonth = (this.adjModal.monthYear || state.monthYear || '').trim();
-      if (!/^\d{4}-\d{2}$/.test(adjMonth)) { this.showToast('Tháng phải dạng YYYY-MM', 'error'); return; }
-      const note = (this.adjModal.note || '').trim();
+      const rawMonth = (src.monthYear || state.monthYear || '').trim();
+      const adjMonth = window.Storage.normalizePackageMonth ? window.Storage.normalizePackageMonth(rawMonth) : rawMonth;
+      if (!adjMonth || !/^\d{4}-\d{2}$/.test(adjMonth)) { this.showToast('Tháng phải dạng YYYY-MM (VD: 2026-12)', 'error'); return; }
+      const note = (src.note || '').trim();
       window.Storage.addFeeAdjustment({ mshs: student.mshs, studentName: student.fullName || '', type, amount, monthYear: adjMonth, note });
+      this.showAdjustmentModal = false;
       this.adjModal.show = false;
       this.loadSettingsUI();
-      this.runMatching();
+      await this.runMatching();
+      this.saveCurrentMonthSession && this.saveCurrentMonthSession();
       this.showToast('Đã lưu điều chỉnh cho ' + student.mshs, 'success');
     },
 

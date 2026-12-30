@@ -72,6 +72,7 @@ window.Reporter = {
     for (const [mshs, classRows] of grouped.entries()) {
       let tongHocPhi = 0;
       let classes = [];
+      let pendingClasses = [];
       let teachers = [];
       
       const primaryRow = classRows[0];
@@ -81,7 +82,13 @@ window.Reporter = {
         const suspendedClasses = suspendedMap.get(mshs);
         const isSuspended = suspendedClasses && suspendedClasses.has(row.className);
         if (!isSuspended) {
-          tongHocPhi += (Number(row.hocPhi) || 0);
+          if (row.hocPhiPending) {
+            if (row.className && !pendingClasses.includes(row.className)) {
+              pendingClasses.push(row.className);
+            }
+          } else {
+            tongHocPhi += (Number(row.hocPhi) || 0);
+          }
         }
         if (row.className && !classes.includes(row.className)) {
           classes.push(row.className);
@@ -109,19 +116,34 @@ window.Reporter = {
       let familyNote = '';
 
       if (familyGroup) {
-        // Chia tiền nhà theo HP tháng này (giữ nguyên cách cũ).
+        // Chia tiền nhà theo HP tháng này (chỉ tính các lớp đã chốt, không đoán lớp Chờ chốt).
         // Nợ cũ trừ ở từng bạn sau (daTraNo) — nhà có bạn nợ thì phần được chia trả nợ trước.
-        // Bạn "Chốt sau" (HP chưa biết): xếp cuối, hưởng phần còn dư.
+        // Bạn có lớp "Chờ chốt": xếp cuối để không tranh phần bạn đã chốt đủ.
         let familyTotalFee = 0;
         const familyStudentFees = {};
         const pendingSet = new Set();
         for (const fmshs of familyGroup.members) {
-          const fmRows = grouped.get(fmshs) || [];
+          const fmKey = String(fmshs || '').toUpperCase();
+          const fmRows = grouped.get(fmKey) || grouped.get(fmshs) || [];
+          const fmSuspended = suspendedMap.get(fmKey);
           let fFee = 0;
+          let hasPending = false;
           for (const r of fmRows) {
-            fFee += (Number(r.hocPhi) || 0);
+            const isSusp = fmSuspended && fmSuspended.has(r.className);
+            if (isSusp) continue;
+            if (r.hocPhiPending) {
+              hasPending = true;
+            } else {
+              fFee += (Number(r.hocPhi) || 0);
+            }
           }
-          if (fmRows.some(r => r.hocPhiPending)) pendingSet.add(fmshs);
+          const fmAdj = adjMap.get(fmKey) || 0;
+          if (fmAdj !== 0) fFee = Math.max(0, fFee + fmAdj);
+          const fmPkg = Storage.isPackageActive(fmKey, monthYear);
+          if (fmPkg.active && fmPkg.packageType === 'scholarship') {
+            fFee = 0;
+          }
+          if (hasPending) pendingSet.add(fmshs);
           familyStudentFees[fmshs] = fFee;
           familyTotalFee += fFee;
         }
@@ -129,7 +151,7 @@ window.Reporter = {
         // Get all family payments
         let familyTotalPayment = 0;
         for (const fmshs of familyGroup.members) {
-          const fp = paymentsByMSHS.get(fmshs) || { vtb: 0, tpb: 0, cash: 0, total: 0 };
+          const fp = paymentsByMSHS.get(fmshs) || paymentsByMSHS.get(String(fmshs || '').toUpperCase()) || { vtb: 0, tpb: 0, cash: 0, total: 0 };
           familyTotalPayment += fp.total;
         }
 
@@ -138,7 +160,7 @@ window.Reporter = {
         let myAllocated = 0;
         
         // Sort members by fee (highest first) to allocate fairly
-        // Bạn "Chốt sau" xếp cuối (HP chưa biết, không tranh phần bạn đã chốt)
+        // Bạn có lớp "Chờ chốt" xếp cuối (không tranh phần bạn đã chốt)
         const sortedMembers = [...familyGroup.members].sort((a, b) => {
           const pa = pendingSet.has(a) ? 1 : 0, pb = pendingSet.has(b) ? 1 : 0;
           if (pa !== pb) return pa - pb;
@@ -147,8 +169,8 @@ window.Reporter = {
         
         for (const fmshs of sortedMembers) {
           const fFee = familyStudentFees[fmshs] || 0;
-          if (fmshs === mshs) {
-            // This is the current student - allocate what's left or their fee, whichever is smaller
+          if (fmshs === mshs || String(fmshs || '').toUpperCase() === mshs) {
+            // This is the current student - allocate what's left or their confirmed fee, whichever is smaller
             myAllocated = Math.min(pool, fFee);
             pool -= myAllocated; // Trừ pool sau khi phân bổ
             break;
@@ -174,11 +196,16 @@ window.Reporter = {
       // Nợ cũ đầu kỳ của bạn này (chỉ tính khi còn trong DS tổng — bạn nghỉ tự rớt ra)
       const noCu = priorDebtMap.get((mshs || '').toUpperCase()) || 0;
       const hocPhiIsDefault = classRows.some(r => r.hocPhiIsDefault);
-      // Học kèm "Chốt sau": HP chưa biết — vẫn nhắc, không cộng tổng
-      const hocPhiPending = classRows.some(r => r.hocPhiPending);
+      // Học kèm "Chờ chốt" / "Pending": HP lớp kèm chưa biết — chỉ tính phần lớp cố định
+      const hocPhiPending = pendingClasses.length > 0;
 
-      // Check if student has active package
+      // Check if student has active package (đóng gói nhiều tháng hoặc học bổng miễn 100%)
       const packageInfo = Storage.isPackageActive(mshs, monthYear);
+      const isScholarship = !!(packageInfo.active && packageInfo.packageType === 'scholarship');
+      const scholarshipOriginalFee = isScholarship ? tongHocPhi : 0;
+      if (isScholarship) {
+        tongHocPhi = 0;
+      }
       let trangThai = '';
       let soTienThieu = 0;
 
@@ -188,15 +215,26 @@ window.Reporter = {
       const noCuConLai = noCu - daTraNo;
       let conThieu = Math.max(0, tongPhaiThu - adjustedPayment);
 
-      // Học kèm "Chốt sau": HP chưa biết — vẫn Chưa đóng/nhắc, nhưng thiếu = 0 (không cộng tổng)
-      if (hocPhiPending && noCu === 0 && !packageInfo.active) {
+      // Học kèm "Chờ chốt": giữ đúng số thiếu thật của phần cố định (noCu + lớp đã chốt)
+      // Nếu đã đóng >= 1 đồng (kể cả đã đủ lớp cố định) vẫn là "Đóng thiếu" + tag ⏳ Chờ chốt để theo dõi không bỏ sót
+      if (isScholarship) {
+        // Học bổng 100% miễn toàn bộ HP tháng này, không tạo giao dịch ảo; vẫn theo dõi nợ cũ nếu có
+        if (noCuConLai === 0) {
+          trangThai = '🎓 Học bổng';
+          soTienThieu = 0;
+          conThieu = 0;
+        } else {
+          trangThai = APP_CONFIG.STATUS.PARTIAL;
+          soTienThieu = noCuConLai;
+          conThieu = noCuConLai;
+        }
+      } else if (hocPhiPending && !packageInfo.active) {
         if (adjustedPayment > 0) {
           trangThai = APP_CONFIG.STATUS.PARTIAL;
         } else {
           trangThai = APP_CONFIG.STATUS.UNPAID;
         }
-        soTienThieu = 0;
-        conThieu = 0;
+        soTienThieu = conThieu;
       } else if (tongHocPhi === 0 && noCu === 0 && !hocPhiPending) {
         trangThai = 'MIỄN PHÍ';
       } else if (packageInfo.active) {
@@ -238,12 +276,17 @@ window.Reporter = {
       // ==========================
       let notes = [];
       
-      // 0. Đóng gói
+      // 0. Đóng gói / Học bổng
       if (packageInfo.active) {
-        const discountPercent = packageInfo.discountPercent || 0;
-        const discountAmount = Math.floor(tongHocPhi * discountPercent / 100);
-        notes.push(`📦 Đã đóng gói: ${packageInfo.packageName} (${packageInfo.startMonth} → ${packageInfo.endMonth})${discountPercent > 0 ? ` — Giảm ${discountPercent}% (${Utils.formatCurrency(discountAmount)}/tháng)` : ''}`);
-        if (packageInfo.expiring) notes.push(`⏰ Gói hết đúng tháng này → tháng sau thu HP bình thường`);
+        if (isScholarship) {
+          notes.push(`🎓 Học bổng 100%: ${packageInfo.packageName} (${packageInfo.startMonth} → ${packageInfo.endMonth})${scholarshipOriginalFee > 0 ? ` — Miễn ${Utils.formatCurrency(scholarshipOriginalFee)}` : ''}`);
+          if (packageInfo.expiring) notes.push(`⏰ Học bổng hết đúng tháng này → tháng sau thu HP bình thường`);
+        } else {
+          const discountPercent = packageInfo.discountPercent || 0;
+          const discountAmount = Math.floor(tongHocPhi * discountPercent / 100);
+          notes.push(`📦 Đã đóng gói: ${packageInfo.packageName} (${packageInfo.startMonth} → ${packageInfo.endMonth})${discountPercent > 0 ? ` — Giảm ${discountPercent}% (${Utils.formatCurrency(discountAmount)}/tháng)` : ''}`);
+          if (packageInfo.expiring) notes.push(`⏰ Gói hết đúng tháng này → tháng sau thu HP bình thường`);
+        }
       }
 
       // 0. Nợ cũ tháng trước
@@ -263,9 +306,16 @@ window.Reporter = {
         notes.push(`⚠️ HP mặc định (ô trống) — kiểm tra lại`);
       }
 
-      // 0.5c. Học kèm "Chốt sau": chỉ nhắc, không cộng tổng
+      // 0.5c. Học kèm "Chờ chốt": ghi rõ tên lớp chờ chốt & trạng thái phần lớp cố định
       if (hocPhiPending) {
-        notes.push(`⏳ HP chốt sau — chỉ nhắc, không cộng tổng`);
+        const pendingLabel = pendingClasses.length ? pendingClasses.join(', ') : 'Lớp kèm';
+        if (tongHocPhi > 0 && conThieu === 0) {
+          notes.push(`⏳ Chờ chốt: ${pendingLabel} · Lớp cố định đã đủ ${Utils.formatCurrency(tongHocPhi)}`);
+        } else if (tongHocPhi > 0 && conThieu > 0) {
+          notes.push(`⏳ Chờ chốt: ${pendingLabel} · Lớp cố định thiếu ${Utils.formatCurrency(conThieu)}`);
+        } else {
+          notes.push(`⏳ Chờ chốt: ${pendingLabel} — chưa tính vào phân bổ`);
+        }
       }
 
       // 0.5. Điều chỉnh học phí
@@ -293,12 +343,15 @@ window.Reporter = {
         notes.push(`👨‍👩‍👧‍👦 GĐ: ${familyGroup.name || familyGroup.groupId}`);
         if (familySplit) {
           notes.push(`HP ${Utils.formatCurrency(tongHocPhi)} / Tổng GD: ${Utils.formatCurrency(familySplit.familyTotalPayment)}`);
-          notes.push(`Đã phân bổ: ${Utils.formatCurrency(adjustedPayment)}${familySplit.pool > 0 ? ` (còn dư: ${Utils.formatCurrency(familySplit.pool)})` : ''}`);
+          const poolNote = familySplit.pool > 0
+            ? (hocPhiPending ? ` (tạm dư ${Utils.formatCurrency(familySplit.pool)} chờ đối trừ lớp kèm)` : ` (còn dư: ${Utils.formatCurrency(familySplit.pool)})`)
+            : '';
+          notes.push(`Đã phân bổ: ${Utils.formatCurrency(adjustedPayment)}${poolNote}`);
         }
       }
 
       // 5. Thiếu / Dư
-      if (trangThai === APP_CONFIG.STATUS.PARTIAL) {
+      if (trangThai === APP_CONFIG.STATUS.PARTIAL && soTienThieu > 0) {
         notes.push(`Thiếu: ${Utils.formatCurrency(soTienThieu)}`);
       } else if (trangThai === APP_CONFIG.STATUS.OVERPAID) {
         notes.push(`Dư: ${Utils.formatCurrency(adjustedPayment - tongHocPhi)}`);
@@ -315,10 +368,11 @@ window.Reporter = {
         mshs: mshs,
         fullName: primaryRow.fullName || '',
         className: classes.join(', '),
+        pendingClasses: pendingClasses,
         teacher: teachers.join(', '),
         phone: primaryRow.phone || '',
         tongHocPhi: tongHocPhi, // HP tháng này — Tab 3/4 đọc cột này, KHÔNG gồm nợ
-        hocPhiPending: hocPhiPending, // true = "Chốt sau": chỉ nhắc, không cộng tổng
+        hocPhiPending: hocPhiPending, // true = có lớp "Chờ chốt"
         noCu: noCu,
         tongPhaiThu: tongPhaiThu,
         conThieu: conThieu,
@@ -356,6 +410,8 @@ window.Reporter = {
       dongThieu: 0,
       dongDu: 0,
       dongGoi: 0,
+      choChot: 0,
+      mienPhi: 0,
       tongThu: 0,
       tongHocPhi: 0,
       tongNoCu: 0,      // tổng nợ đầu kỳ
@@ -366,16 +422,15 @@ window.Reporter = {
 
     for (const row of reportRows) {
       stats.tongThu += (row.tongDaDong || 0);
-      // Bạn "Chốt sau" (HP chưa biết): chỉ nhắc, KHÔNG cộng vào bất kỳ tổng nào
-      if (!row.hocPhiPending) {
-        stats.tongHocPhi += (row.tongHocPhi || 0);
-        stats.tongNoCu += (row.noCu || 0);
-        stats.noCuDaThu += (row.daTraNo || 0);
-        stats.tongPhaiThu += (row.tongPhaiThu || 0);
-        stats.conThieu += (row.conThieu || 0);
-      } else {
-        stats.tongNoCu += (row.noCu || 0);
-        stats.noCuDaThu += (row.daTraNo || 0);
+      // Phần lớp đã chốt (tongHocPhi, tongPhaiThu, conThieu) luôn được cộng; phần lớp Chờ chốt đã = 0 nên không đoán
+      stats.tongHocPhi += (row.tongHocPhi || 0);
+      stats.tongNoCu += (row.noCu || 0);
+      stats.noCuDaThu += (row.daTraNo || 0);
+      stats.tongPhaiThu += (row.tongPhaiThu || 0);
+      stats.conThieu += (row.conThieu || 0);
+
+      if (row.hocPhiPending) {
+        stats.choChot++;
       }
       
       switch (row.trangThai) {
@@ -394,6 +449,10 @@ window.Reporter = {
         case APP_CONFIG.STATUS.PACKAGE:
           stats.dongGoi++;
           break;
+        case 'MIỄN PHÍ':
+        case '🎓 Học bổng':
+          stats.mienPhi++;
+          break;
       }
     }
     return stats;
@@ -406,7 +465,15 @@ window.Reporter = {
     const { trangThai, className, teacher, searchText } = filters || {};
     
     return reportRows.filter(row => {
-      if (trangThai && trangThai !== 'all' && row.trangThai !== trangThai) return false;
+      if (trangThai && trangThai !== 'all') {
+        if (trangThai === '⏳ Chờ chốt') {
+          if (!row.hocPhiPending) return false;
+        } else if (trangThai === 'MIỄN PHÍ') {
+          if (row.trangThai !== 'MIỄN PHÍ' && row.trangThai !== '🎓 Học bổng') return false;
+        } else if (row.trangThai !== trangThai) {
+          return false;
+        }
+      }
       if (className && className !== 'all' && !row.className.includes(className)) return false;
       if (teacher && teacher !== 'all' && !row.teacher.includes(teacher)) return false;
       
